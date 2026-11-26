@@ -1,0 +1,10 @@
+{
+  "name": "kentsel-donusum-takip",
+  "version": "1.0.0",
+  "description": "Belediyeler için 6306 Sayılı Kanun Kapsamında Kentsel Dönüşüm Yönetim ve Takip Sistemi",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/api.test.mjs"
+  }
+}

@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KENTDÖNÜŞÜM — Belediye Kentsel Dönüşüm Yönetim ve Takip Sistemi</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Ana içeriğe atla</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <rect x="2" y="10" width="8" height="16" rx="1.5" fill="#93c5fd"/>
+            <rect x="12" y="4" width="14" height="22" rx="1.5" fill="#ffffff"/>
+            <rect x="15" y="8" width="3" height="3" fill="#0f2942"/>
+            <rect x="20" y="8" width="3" height="3" fill="#0f2942"/>
+            <rect x="15" y="14" width="3" height="3" fill="#0f2942"/>
+            <rect x="20" y="14" width="3" height="3" fill="#0f2942"/>
+            <rect x="4" y="14" width="4" height="3" fill="#0f2942"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">KENTDÖNÜŞÜM — Kentsel Dönüşüm Yönetim Sistemi</h1>
+          <p class="brand-subtitle">6306 Sayılı Kanun • CBS Ada/Parsel, Hak Sahipliği &amp; Yıkım Güvenliği Takip Platformu</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="search-wrap">
+          <label for="global-search" class="sr-only">Proje, mahalle, ada veya parsel ara</label>
+          <input
+            id="global-search"
+            type="search"
+            class="search-input"
+            placeholder="Bina, mahalle, ada/parsel ara..."
+            autocomplete="off"
+          >
+        </div>
+        <button id="btn-new-project" type="button" class="btn btn-accent">
+          + Yeni Dönüşüm Dosyası
+        </button>
+      </div>
+    </div>
+
+    <nav class="main-nav" aria-label="Ana Modüller">
+      <div class="main-nav-inner" role="tablist" aria-label="Sistem Görünümleri">
+        <button type="button" role="tab" id="tab-dashboard" class="nav-tab is-active" aria-selected="true" data-view="dashboard">
+          Genel Bakış
+        </button>
+        <button type="button" role="tab" id="tab-map" class="nav-tab" aria-selected="false" data-view="map">
+          CBS Ada/Parsel Haritası
+        </button>
+        <button type="button" role="tab" id="tab-projects" class="nav-tab" aria-selected="false" data-view="projects">
+          Yapı &amp; Proje Envanteri
+        </button>
+        <button type="button" role="tab" id="tab-owners" class="nav-tab" aria-selected="false" data-view="owners">
+          Hak Sahipleri &amp; Kira Yardımı
+        </button>
+        <button type="button" role="tab" id="tab-inspections" class="nav-tab" aria-selected="false" data-view="inspections">
+          Saha Denetim &amp; Tutanaklar
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container">
+    <div id="global-status" class="status-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- VIEW 1: GENEL BAKIŞ -->
+    <section id="view-dashboard" class="view-section" aria-labelledby="heading-dashboard">
+      <div class="section-header">
+        <div>
+          <h2 id="heading-dashboard">Yönetici Özeti &amp; Süreç Hunisi</h2>
+          <p class="section-desc">Belediye sınırları içerisindeki riskli yapı dönüşüm dosyalarının anlık durumu ve yasal süre takibi</p>
+        </div>
+        <span class="meta-pill">Veri Kaynağı: Belediye SQLite Kayıtları</span>
+      </div>
+
+      <div id="kpi-grid" class="kpi-grid">
+        <article class="kpi-card">
+          <span class="kpi-label">Aktif Dönüşüm Dosyası</span>
+          <strong class="kpi-value" id="kpi-buildings">—</strong>
+          <span class="kpi-sub" id="kpi-high-risk">Yüksek / Çok Yüksek Riskli: —</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Bağımsız Bölüm &amp; Nüfus</span>
+          <strong class="kpi-value" id="kpi-units">—</strong>
+          <span class="kpi-sub" id="kpi-residents">Etkilenen Vatandaş: —</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">%50+1 Salt Çoğunluk Sağlanan</span>
+          <strong class="kpi-value" id="kpi-consensus">—</strong>
+          <span class="kpi-sub" id="kpi-completed">İskan &amp; Teslim Tamamlanan: —</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Aylık Kira Yardımı Ödemesi</span>
+          <strong class="kpi-value" id="kpi-aid">—</strong>
+          <span class="kpi-sub" id="kpi-aid-count">Aktif Hak Sahibi: —</span>
+        </article>
+      </div>
+
+      <div class="dashboard-grid">
+        <article class="card">
+          <div class="card-header">
+            <h3>9 Aşamalı Kentsel Dönüşüm Süreç Hunisi</h3>
+            <span class="card-hint">Detay filtrelemek için aşamaya tıklayın</span>
+          </div>
+          <div id="stage-funnel" class="stage-funnel"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h3>Kanuni Süre &amp; Acil Uyarılar</h3>
+            <span class="badge badge-danger" id="alerts-count-badge">0 Uyarı</span>
+          </div>
+          <div id="alerts-list" class="alerts-list"></div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-header">
+          <h3>Mahalle Bazlı Risk ve Uzlaşma Dağılımı</h3>
+          <span class="card-hint">6306 Sayılı Kanun kapsamında mahalle yoğunluk tablosu</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Mahalle</th>
+                <th scope="col">Proje Sayısı</th>
+                <th scope="col">Bağımsız Bölüm</th>
+                <th scope="col">Yüksek Riskli Yapı</th>
+                <th scope="col">Ort. Arsa Payı Uzlaşması</th>
+              </tr>
+            </thead>
+            <tbody id="mahalle-table-body"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- VIEW 2: CBS ADA/PARSEL HARİTASI -->
+    <section id="view-map" class="view-section" aria-labelledby="heading-map" hidden>
+      <div class="section-header">
+        <div>
+          <h2 id="heading-map">CBS Ada / Parsel Kentsel Dönüşüm Haritası</h2>
+          <p class="section-desc">Mahalle kadastro parsellerini süreç aşaması, deprem riski veya %50+1 uzlaşma durumuna göre inceleyin</p>
+        </div>
+        <div class="map-toolbar">
+          <label for="map-color-mode" class="inline-label">Renklendirme:</label>
+          <select id="map-color-mode" class="form-select">
+            <option value="stage">Süreç Aşaması</option>
+            <option value="risk">Deprem Riski</option>
+            <option value="consensus">%50+1 Uzlaşma</option>
+          </select>
+          <label class="checkbox-pill" for="toggle-hazard-layer">
+            <input type="checkbox" id="toggle-hazard-layer" checked>
+            <span>Fay / Alüvyon Zemin Katmanı</span>
+          </label>
+          <div class="zoom-group" role="group" aria-label="Harita yakınlaştırma">
+            <button type="button" id="btn-zoom-out" class="btn btn-outline btn-sm" aria-label="Haritayı uzaklaştır">−</button>
+            <button type="button" id="btn-zoom-reset" class="btn btn-outline btn-sm">Sıfırla</button>
+            <button type="button" id="btn-zoom-in" class="btn btn-outline btn-sm" aria-label="Haritayı yakınlaştır">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="map-layout">
+        <article class="card map-canvas-card">
+          <div class="map-viewport" id="map-viewport">
+            <svg
+              id="cadastral-svg"
+              viewBox="0 0 800 500"
+              role="img"
+              aria-label="Belediye mahalleleri ve dönüşüm parsellerini gösteren interaktif kadastro haritası"
+            ></svg>
+          </div>
+          <div id="map-legend" class="map-legend" aria-label="Harita açıklamaları"></div>
+        </article>
+
+        <aside class="card map-sidebar" aria-live="polite">
+          <h3>Seçili Parsel Bilgisi</h3>
+          <div id="map-selected-panel" class="map-selected-empty">
+            Harita üzerinden bir ada/parsel seçtiğinizde teknik yapı verileri, %50+1 uzlaşma durumu ve hızlı işlem bağlantısı burada görüntülenir.
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 3: YAPI & PROJE ENVANTERİ -->
+    <section id="view-projects" class="view-section" aria-labelledby="heading-projects" hidden>
+      <div class="section-header">
+        <div>
+          <h2 id="heading-projects">Yapı &amp; Kentsel Dönüşüm Proje Envanteri</h2>
+          <p class="section-desc">Tüm dönüşüm dosyalarını filtreleyin, tablo veya aşama panosu (Kanban) olarak yönetin</p>
+        </div>
+        <div class="view-toggle" role="group" aria-label="Envanter görünüm tipi">
+          <button type="button" id="btn-mode-table" class="btn btn-primary btn-sm">Tablo Görünümü</button>
+          <button type="button" id="btn-mode-kanban" class="btn btn-outline btn-sm">Aşama Panosu</button>
+        </div>
+      </div>
+
+      <div class="filter-bar card">
+        <div class="filter-item">
+          <label for="filter-mahalle">Mahalle</label>
+          <select id="filter-mahalle" class="form-select">
+            <option value="">Tüm Mahalleler</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="filter-stage">Süreç Aşaması</label>
+          <select id="filter-stage" class="form-select">
+            <option value="">Tüm Aşamalar</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="filter-risk">Risk Seviyesi</label>
+          <select id="filter-risk" class="form-select">
+            <option value="">Tüm Risk Seviyeleri</option>
+            <option value="cok_yuksek">Çok Yüksek Risk</option>
+            <option value="yuksek">Yüksek Risk</option>
+            <option value="orta">Orta Risk</option>
+            <option value="dusk_yeni">Düşük / Yeni Yapı</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="filter-consensus">Uzlaşma Durumu</label>
+          <select id="filter-consensus" class="form-select">
+            <option value="">Tümü</option>
+            <option value="reached">%50+1 Sağlandı</option>
+            <option value="pending">%50+1 Bekliyor</option>
+          </select>
+        </div>
+        <div class="filter-actions">
+          <button type="button" id="btn-clear-filters" class="btn btn-outline btn-sm">Filtreleri Temizle</button>
+        </div>
+      </div>
+
+      <article id="projects-table-card" class="card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Dosya Kodu</th>
+                <th scope="col">Yapı / Proje Adı</th>
+                <th scope="col">Mahalle &amp; Ada/Parsel</th>
+                <th scope="col">Risk Skoru</th>
+                <th scope="col">Süreç Aşaması</th>
+                <th scope="col">%50+1 Uzlaşma</th>
+                <th scope="col">Altyapı / İnşaat</th>
+                <th scope="col">İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="projects-table-body"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <div id="projects-kanban-wrap" class="kanban-board" hidden></div>
+    </section>
+
+    <!-- VIEW 4: HAK SAHİPLERİ & KİRA YARDIMI -->
+    <section id="view-owners" class="view-section" aria-labelledby="heading-owners" hidden>
+      <div class="section-header">
+        <div>
+          <h2 id="heading-owners">Hak Sahipleri, Arsa Payı &amp; Kira Yardımı Takibi</h2>
+          <p class="section-desc">Kat malikleri ve kiracılar için KVKK maskeli kimlik kayıtları, %50+1 uzlaşma ve kira yardımı ödemeleri</p>
+        </div>
+        <div class="header-btn-group">
+          <button type="button" id="btn-export-owners-csv" class="btn btn-outline">CSV İndir</button>
+          <button type="button" id="btn-new-owner" class="btn btn-primary">+ Hak Sahibi Ekle</button>
+        </div>
+      </div>
+
+      <div class="filter-bar card">
+        <div class="filter-item">
+          <label for="owner-filter-project">Proje Dosyası</label>
+          <select id="owner-filter-project" class="form-select">
+            <option value="">Tüm Projeler</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="owner-filter-consensus">Uzlaşma Durumu</label>
+          <select id="owner-filter-consensus" class="form-select">
+            <option value="">Tümü</option>
+            <option value="kabul">Uzlaştı</option>
+            <option value="gorusuluyor">Görüşülüyor</option>
+            <option value="itiraz">İtiraz</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="owner-filter-aid">Kira Yardımı</label>
+          <select id="owner-filter-aid" class="form-select">
+            <option value="">Tümü</option>
+            <option value="odeniyor">Ödeniyor</option>
+            <option value="onay_bekliyor">Onay Bekliyor</option>
+            <option value="basvurulmadi">Başvurulmadı</option>
+            <option value="tamamlandi">Tamamlandı</option>
+          </select>
+        </div>
+      </div>
+
+      <article class="card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Ad Soyad (KVKK)</th>
+                <th scope="col">Proje &amp; Bölüm</th>
+                <th scope="col">Statü</th>
+                <th scope="col">Arsa Payı</th>
+                <th scope="col">Uzlaşma Durumu</th>
+                <th scope="col">Tahliye</th>
+                <th scope="col">Kira Yardımı</th>
+                <th scope="col">Aylık Tutar</th>
+              </tr>
+            </thead>
+            <tbody id="owners-table-body"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- VIEW 5: SAHA DENETİM & TUTANAKLAR -->
+    <section id="view-inspections" class="view-section" aria-labelledby="heading-inspections" hidden>
+      <div class="section-header">
+        <div>
+          <h2 id="heading-inspections">Saha Denetimleri &amp; Teknik Tutanaklar</h2>
+          <p class="section-desc">Karot analizleri, altyapı kesim teyitleri, asbest raporları ve şantiye beton denetimleri</p>
+        </div>
+        <button type="button" id="btn-new-inspection" class="btn btn-primary">+ Yeni Saha Tutanağı Kaydet</button>
+      </div>
+
+      <div class="filter-bar card">
+        <div class="filter-item">
+          <label for="insp-filter-project">Proje Dosyası</label>
+          <select id="insp-filter-project" class="form-select">
+            <option value="">Tüm Projeler</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="insp-filter-result">Denetim Sonucu</label>
+          <select id="insp-filter-result" class="form-select">
+            <option value="">Tüm Sonuçlar</option>
+            <option value="uygun">Uygun</option>
+            <option value="eksik_var">Eksik Var</option>
+            <option value="kritik">Kritik Bulgu</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="inspections-list" class="inspections-grid"></div>
+    </section>
+  </main>
+
+  <!-- SLIDE-OVER PROJECT DETAIL DRAWER -->
+  <div id="drawer-backdrop" class="backdrop" hidden></div>
+  <aside
+    id="project-drawer"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+    tabindex="-1"
+    hidden
+  >
+    <div class="drawer-header">
+      <div>
+        <span class="meta-pill" id="drawer-code">KD-2026-000</span>
+        <h2 id="drawer-title">Proje Dosyası</h2>
+        <p id="drawer-subtitle" class="drawer-subtitle"></p>
+      </div>
+      <button type="button" id="btn-close-drawer" class="btn-icon" aria-label="Dosya çekmecesini kapat">
+        ×
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <div id="drawer-guardrail-alert" class="alert-banner alert-danger" role="alert" hidden></div>
+
+      <section class="drawer-section" aria-labelledby="drawer-sec-tech">
+        <h3 id="drawer-sec-tech">Yapı Kimlik &amp; Risk Profili</h3>
+        <div id="drawer-tech-grid" class="tech-grid"></div>
+      </section>
+
+      <section class="drawer-section" aria-labelledby="drawer-sec-stage">
+        <h3 id="drawer-sec-stage">Süreç Aşaması Yönetimi (6306)</h3>
+        <div class="stage-control-row">
+          <label for="drawer-stage-select" class="sr-only">Yeni süreç aşaması seçin</label>
+          <select id="drawer-stage-select" class="form-select"></select>
+          <button type="button" id="btn-save-stage" class="btn btn-primary">Aşamayı Güncelle</button>
+        </div>
+        <div id="drawer-stepper" class="mini-stepper"></div>
+      </section>
+
+      <section class="drawer-section" aria-labelledby="drawer-sec-safety">
+        <h3 id="drawer-sec-safety">Tahliye &amp; Yıkım Güvenlik Kontrol Listesi</h3>
+        <p class="field-help">Yıkım veya sonraki aşamalara geçiş için elektrik, su, doğalgaz kesimi ve asbest onayı zorunludur.</p>
+        <div class="checklist-grid">
+          <label class="check-card" for="chk-elec">
+            <input type="checkbox" id="chk-elec">
+            <span>Elektrik Kesildi (EDAŞ)</span>
+          </label>
+          <label class="check-card" for="chk-water">
+            <input type="checkbox" id="chk-water">
+            <span>Su Kesildi (İSKİ/SU)</span>
+          </label>
+          <label class="check-card" for="chk-gas">
+            <input type="checkbox" id="chk-gas">
+            <span>Doğalgaz Kesildi (Mühür)</span>
+          </label>
+          <label class="check-card" for="chk-asbestos">
+            <input type="checkbox" id="chk-asbestos">
+            <span>Asbest Raporu Onaylandı</span>
+          </label>
+          <label class="check-card" for="chk-evac">
+            <input type="checkbox" id="chk-evac">
+            <span>Bina Tahliyesi Tamamlandı</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="drawer-section" aria-labelledby="drawer-sec-consensus">
+        <div class="section-row-between">
+          <h3 id="drawer-sec-consensus">%50+1 Salt Çoğunluk Arsa Payı Hesabı</h3>
+          <span id="drawer-consensus-badge" class="badge"></span>
+        </div>
+        <div class="consensus-meter-wrap">
+          <div class="consensus-meter" aria-hidden="true">
+            <div id="drawer-consensus-fill" class="consensus-fill"></div>
+            <div class="consensus-threshold" title="%50+1 Kanuni Eşik"></div>
+          </div>
+          <div class="consensus-caption">
+            <strong id="drawer-consensus-text">%0</strong>
+            <span>Kanuni Eşik: %50.1 Salt Çoğunluk</span>
+          </div>
+        </div>
+        <div id="drawer-owners-list" class="drawer-owners-list"></div>
+      </section>
+
+      <section class="drawer-section" aria-labelledby="drawer-sec-progress">
+        <h3 id="drawer-sec-progress">İnşaat, Müteahhit &amp; Yasal Süre Bilgileri</h3>
+        <div class="drawer-form-grid">
+          <div>
+            <label for="drawer-construction-pct">İnşaat İlerleme (%)</label>
+            <input id="drawer-construction-pct" type="number" min="0" max="100" class="form-input">
+          </div>
+          <div>
+            <label for="drawer-deadline">Kanuni Son Tarih</label>
+            <input id="drawer-deadline" type="date" class="form-input">
+          </div>
+          <div class="span-2">
+            <label for="drawer-contractor">Yüklenici / Müteahhit Firma</label>
+            <input id="drawer-contractor" type="text" class="form-input" placeholder="Müteahhit firma unvanı">
+          </div>
+          <div class="span-2">
+            <label for="drawer-notes">Müdürlük Notları</label>
+            <textarea id="drawer-notes" rows="2" class="form-input"></textarea>
+          </div>
+        </div>
+        <div class="drawer-save-row">
+          <button type="button" id="btn-save-project-meta" class="btn btn-outline">Bilgileri Kaydet</button>
+        </div>
+      </section>
+
+      <section class="drawer-section" aria-labelledby="drawer-sec-logs">
+        <h3 id="drawer-sec-logs">Süreç Tarihçesi &amp; İşlem Kayıtları</h3>
+        <ul id="drawer-logs-list" class="logs-list"></ul>
+      </section>
+    </div>
+  </aside>
+
+  <!-- MODAL: YENİ DÖNÜŞÜM DOSYASI -->
+  <div id="modal-project" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-project-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-project-title">Yeni Kentsel Dönüşüm Dosyası Aç</h2>
+        <button type="button" class="btn-icon modal-close" data-close-modal="modal-project" aria-label="Pencereyi kapat">×</button>
+      </div>
+      <form id="form-new-project" class="modal-form">
+        <div class="form-grid">
+          <div class="span-2">
+            <label for="np-name">Yapı / Site Adı *</label>
+            <input id="np-name" name="name" type="text" class="form-input" required placeholder="Örn: Ihlamur Apartmanı">
+          </div>
+          <div>
+            <label for="np-mahalle">Mahalle *</label>
+            <select id="np-mahalle" name="mahalle" class="form-select" required></select>
+          </div>
+          <div>
+            <label for="np-risk">Deprem Risk Seviyesi *</label>
+            <select id="np-risk" name="risk_level" class="form-select" required>
+              <option value="cok_yuksek">Çok Yüksek Risk</option>
+              <option value="yuksek">Yüksek Risk</option>
+              <option value="orta">Orta Risk</option>
+              <option value="dusk_yeni">Düşük / Yeni Yapı</option>
+            </select>
+          </div>
+          <div>
+            <label for="np-ada">Ada No *</label>
+            <input id="np-ada" name="ada" type="text" class="form-input" required placeholder="Örn: 145">
+          </div>
+          <div>
+            <label for="np-parsel">Parsel No *</label>
+            <input id="np-parsel" name="parsel" type="text" class="form-input" required placeholder="Örn: 22">
+          </div>
+          <div class="span-2">
+            <label for="np-address">Açık Adres *</label>
+            <input id="np-address" name="address" type="text" class="form-input" required placeholder="Cadde / Sokak / Kapı No">
+          </div>
+          <div>
+            <label for="np-year">Yapım Yılı *</label>
+            <input id="np-year" name="construct_year" type="number" min="1940" max="2026" value="1985" class="form-input" required>
+          </div>
+          <div>
+            <label for="np-units">Bağımsız Bölüm (Daire) *</label>
+            <input id="np-units" name="unit_count" type="number" min="1" max="500" value="12" class="form-input" required>
+          </div>
+          <div>
+            <label for="np-concrete">Beton Sınıfı</label>
+            <select id="np-concrete" name="concrete_grade" class="form-select">
+              <option value="C10">C10 (Çok Zayıf)</option>
+              <option value="C12" selected>C12 (Zayıf)</option>
+              <option value="C14">C14</option>
+              <option value="C16">C16</option>
+              <option value="C25">C25</option>
+              <option value="C35">C35</option>
+            </select>
+          </div>
+          <div>
+            <label for="np-soil">Zemin Sınıfı</label>
+            <select id="np-soil" name="soil_class" class="form-select">
+              <option value="ZB">ZB (Kaya)</option>
+              <option value="ZC" selected>ZC (Sıkı Zemin)</option>
+              <option value="ZD">ZD (Orta-Gevşek)</option>
+              <option value="ZE">ZE (Alüvyon / Zayıf)</option>
+            </select>
+          </div>
+          <div class="span-2">
+            <label for="np-notes">Ön İnceleme Notu</label>
+            <textarea id="np-notes" name="notes" rows="2" class="form-input" placeholder="Karot talebi veya başvuru özeti..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline modal-close" data-close-modal="modal-project">Vazgeç</button>
+          <button type="submit" class="btn btn-primary">Dosyayı Oluştur</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: YENİ HAK SAHİBİ -->
+  <div id="modal-owner" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-owner-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-owner-title">Yeni Hak Sahibi / Kiracı Kaydı</h2>
+        <button type="button" class="btn-icon modal-close" data-close-modal="modal-owner" aria-label="Pencereyi kapat">×</button>
+      </div>
+      <form id="form-new-owner" class="modal-form">
+        <div class="form-grid">
+          <div class="span-2">
+            <label for="no-project">Proje Dosyası *</label>
+            <select id="no-project" name="project_id" class="form-select" required></select>
+          </div>
+          <div>
+            <label for="no-name">Ad Soyad *</label>
+            <input id="no-name" name="full_name" type="text" class="form-input" required placeholder="Örn: Ali Kaya">
+          </div>
+          <div>
+            <label for="no-tc">TC Kimlik (Maskeli) *</label>
+            <input id="no-tc" name="tc_masked" type="text" class="form-input" required value="312*****405">
+          </div>
+          <div>
+            <label for="no-phone">Telefon</label>
+            <input id="no-phone" name="phone" type="text" class="form-input" value="0532 555 12 34">
+          </div>
+          <div>
+            <label for="no-role">Statü *</label>
+            <select id="no-role" name="role" class="form-select">
+              <option value="malik">Kat Maliki</option>
+              <option value="kiraci">Kiracı</option>
+            </select>
+          </div>
+          <div>
+            <label for="no-unit">Bağımsız Bölüm *</label>
+            <input id="no-unit" name="unit_label" type="text" class="form-input" required placeholder="Örn: Daire 7">
+          </div>
+          <div>
+            <label for="no-share">Arsa Payı (Pay / 1000)</label>
+            <input id="no-share" name="share_num" type="number" min="0" max="1000" value="150" class="form-input">
+          </div>
+          <div>
+            <label for="no-consensus">Uzlaşma Durumu</label>
+            <select id="no-consensus" name="consensus_status" class="form-select">
+              <option value="kabul">Uzlaştı</option>
+              <option value="gorusuluyor" selected>Görüşülüyor</option>
+              <option value="itiraz">İtiraz</option>
+            </select>
+          </div>
+          <div>
+            <label for="no-aid">Kira Yardımı (TL/Ay)</label>
+            <input id="no-aid" name="monthly_aid_tl" type="number" min="0" value="8500" class="form-input">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline modal-close" data-close-modal="modal-owner">Vazgeç</button>
+          <button type="submit" class="btn btn-primary">Hak Sahibini Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: YENİ SAHA TUTANAĞI -->
+  <div id="modal-inspection" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-inspection-title" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-inspection-title">Yeni Saha Denetim Tutanağı</h2>
+        <button type="button" class="btn-icon modal-close" data-close-modal="modal-inspection" aria-label="Pencereyi kapat">×</button>
+      </div>
+      <form id="form-new-inspection" class="modal-form">
+        <div class="form-grid">
+          <div class="span-2">
+            <label for="ni-project">Proje Dosyası *</label>
+            <select id="ni-project" name="project_id" class="form-select" required></select>
+          </div>
+          <div>
+            <label for="ni-type">Denetim Türü *</label>
+            <select id="ni-type" name="inspection_type" class="form-select" required>
+              <option value="Karot & Deprem Analizi">Karot &amp; Deprem Analizi</option>
+              <option value="Tahliye & Altyapı Kontrolü">Tahliye &amp; Altyapı Kontrolü</option>
+              <option value="Asbest & Yıkım Güvenliği">Asbest &amp; Yıkım Güvenliği</option>
+              <option value="Beton & Donatı Denetimi">Beton &amp; Donatı Denetimi</option>
+              <option value="Uzlaşma Toplantı Tutanağı">Uzlaşma Toplantı Tutanağı</option>
+            </select>
+          </div>
+          <div>
+            <label for="ni-result">Sonuç *</label>
+            <select id="ni-result" name="result_status" class="form-select" required>
+              <option value="uygun">Uygun</option>
+              <option value="eksik_var">Eksik Var</option>
+              <option value="kritik">Kritik Bulgu</option>
+            </select>
+          </div>
+          <div class="span-2">
+            <label for="ni-inspector">Denetçi / Sorumlu Mühendis *</label>
+            <input id="ni-inspector" name="inspector" type="text" class="form-input" required placeholder="Örn: Yük. İnş. Müh. Selin Kaya">
+          </div>
+          <div class="span-2">
+            <label for="ni-summary">Teknik Bulgu ve Açıklama *</label>
+            <textarea id="ni-summary" name="summary" rows="3" class="form-input" required placeholder="Saha inceleme özeti..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline modal-close" data-close-modal="modal-inspection">Vazgeç</button>
+          <button type="submit" class="btn btn-primary">Tutanağı Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
