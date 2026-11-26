@@ -2,6 +2,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  calculateSupportPackage,
+  calculateLoanSchedule,
+  calculateKdvAndFees,
+} from './domain-rules.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
@@ -74,6 +79,18 @@ export function createRequestHandler(db) {
 
       if (pathname === '/api/bootstrap' && method === 'GET') {
         return sendJson(res, 200, db.getBootstrap());
+      }
+
+      if (pathname === '/api/simulate-finance' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const support = calculateSupportPackage(body);
+        const loanSchedule = calculateLoanSchedule(support.loan_tl, body.annual_tufe_pct ?? 30);
+        const kdvAndFees = calculateKdvAndFees(
+          support.unit_type,
+          body.net_sqm ?? 95,
+          body.unit_value_tl ?? 6500000
+        );
+        return sendJson(res, 200, { support, loanSchedule, kdvAndFees });
       }
 
       const projectMatch = pathname.match(/^\/api\/projects\/(\d+)$/);

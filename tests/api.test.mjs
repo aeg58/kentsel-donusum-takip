@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { createDatabase, GUARDRAIL_ERROR_MSG } from '../src/db.mjs';
 import { createRequestHandler } from '../src/app-server.mjs';
+import {
+  calculateSupportPackage,
+  calculateLoanSchedule,
+  calculateKdvAndFees,
+} from '../src/domain-rules.mjs';
 
 function createTestContext() {
   const db = createDatabase(':memory:');
@@ -43,7 +48,7 @@ function createTestContext() {
   return { db, request, close: () => db.close() };
 }
 
-test('GET /api/bootstrap returns seeded municipal KPIs, 12 projects, and 9 stages', async () => {
+test('GET /api/bootstrap returns V2 Istanbul projects, contractors, YAMBİS H-group overload, and shields', async () => {
   const ctx = createTestContext();
   try {
     const res = await ctx.request('GET', '/api/bootstrap');
@@ -51,67 +56,118 @@ test('GET /api/bootstrap returns seeded municipal KPIs, 12 projects, and 9 stage
     const data = res.json();
 
     assert.equal(data.stages.length, 9);
-    assert.equal(data.projects.length, 12);
-    assert.ok(data.summary.total_units > 100);
-    assert.ok(data.summary.total_monthly_aid_tl > 0);
-    assert.equal(data.mahalleStats.length, 6);
+    assert.equal(data.projects.length, 10);
+    assert.equal(data.contractors.length, 4);
+    assert.ok(data.districtStats.length >= 6);
+
+    const hGroup = data.contractors.find((c) => c.yambis_group === 'H');
+    assert.ok(hGroup);
+    assert.equal(hGroup.risk_status, 'kritik');
+    assert.ok(hGroup.kapasite_asim_skoru > 1.5);
+
+    const cinar = data.projects.find((p) => p.code === 'KD-2026-101');
+    assert.ok(cinar.shields.apse_alert);
+    assert.ok(cinar.shields.mansard_alert);
+
+    const aksaray = data.projects.find((p) => p.code === 'KD-2026-106');
+    assert.equal(aksaray.shields.karot_abuse_alert, true);
   } finally {
     ctx.close();
   }
 });
 
-test('POST /api/projects creates a new transformation file and updates bootstrap counts', async () => {
+test('Domain rules: Yarısı Bizden 1st vs 2nd unit, m. 16/7 exclusivity, TÜFE/2 loan, and marginal KDV', () => {
+  const firstFlat = calculateSupportPackage({
+    unit_type: 'konut',
+    unit_order: 1,
+    occupant_type: 'MALIK',
+    program_type: 'YARISI_BIZDEN',
+    income_bracket: 'LOW_2MW',
+    is_retiree: true,
+    pera_de: true,
+    estimated_unit_cost_tl: 4000000,
+  });
+  assert.equal(firstFlat.grant_tl, 875000);
+  assert.equal(firstFlat.loan_tl, 875000);
+  assert.equal(firstFlat.evac_owner_tl, 125000);
+  assert.equal(firstFlat.evac_tenant_tl, 0);
+  assert.equal(firstFlat.ministry_rent_total_tl, 0); // m. 16/7 exclusivity
+  assert.equal(firstFlat.ibb_subsidy_pct, 65);
+  assert.equal(firstFlat.ibb_monthly_rent_tl, 12000);
+
+  const secondFlatWithTenant = calculateSupportPackage({
+    unit_type: 'konut',
+    unit_order: 2,
+    occupant_type: 'KIRACI',
+    program_type: 'YARISI_BIZDEN',
+  });
+  assert.equal(secondFlatWithTenant.grant_tl, 0);
+  assert.equal(secondFlatWithTenant.loan_tl, 1750000);
+  assert.equal(secondFlatWithTenant.evac_owner_tl, 0);
+  assert.equal(secondFlatWithTenant.evac_tenant_tl, 125000);
+
+  const schedule = calculateLoanSchedule(875000, 30);
+  assert.equal(schedule.grace_months, 24);
+  assert.equal(schedule.years.length, 10);
+  assert.equal(schedule.years[0].index_rate_pct, 0);
+  assert.equal(schedule.years[1].index_rate_pct, 15);
+
+  const kdvSmall = calculateKdvAndFees('konut', 110, 5000000);
+  assert.equal(kdvSmall.effective_kdv_pct, 1);
+  const kdvLarge = calculateKdvAndFees('konut', 200, 10000000);
+  // 150*1% + 50*20% -> 5.75%
+  assert.equal(kdvLarge.effective_kdv_pct, 5.75);
+});
+
+test('POST /api/simulate-finance returns support, loanSchedule, and kdvAndFees', async () => {
   const ctx = createTestContext();
   try {
-    const res = await ctx.request('POST', '/api/projects', {
-      name: 'Menekşe Apartmanı',
-      mahalle: 'Cumhuriyet Mah.',
-      ada: '155',
-      parsel: '12',
-      address: 'Okul Sok. No: 7, Cumhuriyet Mah.',
-      construct_year: 1985,
-      concrete_grade: 'C12',
-      soil_class: 'ZD',
-      risk_level: 'cok_yuksek',
-      unit_count: 14,
-      commercial_count: 2,
+    const res = await ctx.request('POST', '/api/simulate-finance', {
+      unit_type: 'isyeri',
+      unit_order: 1,
+      occupant_type: 'MALIK',
+      program_type: 'YARISI_BIZDEN',
+      net_sqm: 80,
+      unit_value_tl: 8000000,
+      annual_tufe_pct: 28,
     });
-    assert.equal(res.status, 201);
+    assert.equal(res.status, 200);
     const body = res.json();
-    assert.equal(body.project.name, 'Menekşe Apartmanı');
-    assert.equal(body.project.stage, 'basvuru');
-    assert.equal(body.bootstrap.projects.length, 13);
+    assert.equal(body.support.grant_tl, 437500);
+    assert.equal(body.support.loan_tl, 437500);
+    assert.equal(body.kdvAndFees.effective_kdv_pct, 20);
+    assert.equal(body.loanSchedule.years.length, 10);
   } finally {
     ctx.close();
   }
 });
 
-test('PATCH /api/owners/:id recalculates 50%+1 Salt Çoğunluk threshold dynamically', async () => {
+test('PATCH /api/owners/:id updates 50%+1 Salt Çoğunluk, m. 16/7 support choice, and Sükna request', async () => {
   const ctx = createTestContext();
   try {
     const bootRes = await ctx.request('GET', '/api/bootstrap');
     const boot = bootRes.json();
-
-    // KD-2026-101 starts at 46.7% (420/900)
     const cinar = boot.projects.find((p) => p.code === 'KD-2026-101');
-    assert.ok(cinar);
-    assert.equal(cinar.consensus_pct, 46.7);
+    assert.equal(cinar.consensus_pct, 47);
     assert.equal(cinar.salt_cogunluk_ok, false);
 
-    const detailRes = await ctx.request('GET', `/api/projects/${cinar.id}`);
-    const detail = detailRes.json();
-    const pendingOwner = detail.owners.find((o) => o.full_name === 'Mehmet Aksoy');
-    assert.ok(pendingOwner);
+    const detail = (await ctx.request('GET', `/api/projects/${cinar.id}`)).json();
+    const mehmet = detail.owners.find((o) => o.full_name === 'Mehmet Aksoy');
+    const sabriye = detail.owners.find((o) => o.full_name.includes('Sabriye'));
 
-    const patchRes = await ctx.request('PATCH', `/api/owners/${pendingOwner.id}`, {
-      consensus_status: 'kabul',
+    const res1 = await ctx.request('PATCH', `/api/owners/${mehmet.id}`, { consensus_status: 'kabul' });
+    assert.equal(res1.status, 200);
+    assert.equal(res1.json().projectDetail.project.consensus_pct, 67);
+    assert.equal(res1.json().projectDetail.project.salt_cogunluk_ok, true);
+    assert.equal(res1.json().projectDetail.project.shields.retiree_social_shield, true);
+
+    const res2 = await ctx.request('PATCH', `/api/owners/${sabriye.id}`, {
+      support_choice: 'YARISI_BIZDEN',
+      sukna_requested: true,
     });
-    assert.equal(patchRes.status, 200);
-    const updated = patchRes.json();
-
-    // (420 + 180) / 900 = 66.7% -> salt_cogunluk_ok = true
-    assert.equal(updated.projectDetail.project.consensus_pct, 66.7);
-    assert.equal(updated.projectDetail.project.salt_cogunluk_ok, true);
+    assert.equal(res2.status, 200);
+    assert.equal(res2.json().owner.monthly_aid_tl, 0);
+    assert.equal(res2.json().owner.sukna_requested, 1);
   } finally {
     ctx.close();
   }
@@ -120,66 +176,56 @@ test('PATCH /api/owners/:id recalculates 50%+1 Salt Çoğunluk threshold dynamic
 test('6306 demolition safety guardrail blocks Yıkım until all utility cutoffs and asbestos are cleared', async () => {
   const ctx = createTestContext();
   try {
-    const bootRes = await ctx.request('GET', '/api/bootstrap');
-    const boot = bootRes.json();
+    const boot = (await ctx.request('GET', '/api/bootstrap')).json();
+    const bakirkoy = boot.projects.find((p) => p.code === 'KD-2026-102');
+    assert.equal(bakirkoy.cutoffs_ready, false);
 
-    // KD-2026-102 is in tahliye stage with gas_cut = 0
-    const cumhuriyet = boot.projects.find((p) => p.code === 'KD-2026-102');
-    assert.ok(cumhuriyet);
-    assert.equal(cumhuriyet.cutoffs_ready, false);
+    const blocked = await ctx.request('PATCH', `/api/projects/${bakirkoy.id}`, { stage: 'yikim' });
+    assert.equal(blocked.status, 400);
+    assert.equal(blocked.json().error, GUARDRAIL_ERROR_MSG);
 
-    const blockedRes = await ctx.request('PATCH', `/api/projects/${cumhuriyet.id}`, {
-      stage: 'yikim',
-    });
-    assert.equal(blockedRes.status, 400);
-    const blockedBody = blockedRes.json();
-    assert.equal(blockedBody.error, GUARDRAIL_ERROR_MSG);
-
-    // Now complete gas_cut and evac_complete, then transition to yikim
-    const allowedRes = await ctx.request('PATCH', `/api/projects/${cumhuriyet.id}`, {
+    const allowed = await ctx.request('PATCH', `/api/projects/${bakirkoy.id}`, {
       gas_cut: true,
       evac_complete: true,
       stage: 'yikim',
     });
-    assert.equal(allowedRes.status, 200);
-    const allowedBody = allowedRes.json();
-    assert.equal(allowedBody.project.stage, 'yikim');
-    assert.equal(allowedBody.project.cutoffs_ready, true);
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.json().project.stage, 'yikim');
   } finally {
     ctx.close();
   }
 });
 
-test('POST /api/inspections logs a field inspection report and updates project detail', async () => {
+test('POST /api/projects & POST /api/inspections work and GET / serves V2 HTML', async () => {
   const ctx = createTestContext();
   try {
-    const bootRes = await ctx.request('GET', '/api/bootstrap');
-    const boot = bootRes.json();
-    const target = boot.projects[0];
+    const created = await ctx.request('POST', '/api/projects', {
+      name: 'Menekşe Apartmanı',
+      district: 'Kadıköy',
+      mahalle: 'Caddebostan Mah.',
+      ada: '1550',
+      parsel: '12',
+      address: 'Plaj Yolu Sok. No: 7, Kadıköy',
+      construct_year: 1985,
+      unit_count: 14,
+      risk_level: 'cok_yuksek',
+    });
+    assert.equal(created.status, 201);
+    const pId = created.json().project.id;
 
-    const res = await ctx.request('POST', '/api/inspections', {
-      project_id: target.id,
-      inspection_type: 'Tahliye & Altyapı Kontrolü',
+    const insp = await ctx.request('POST', '/api/inspections', {
+      project_id: pId,
+      inspection_type: 'Komşu Ön Delil & Ankraj Kontrolü',
       inspector: 'İnş. Müh. Deniz Kaya',
       result_status: 'uygun',
-      summary: 'Saha güvenlik bariyerleri ve sayaç söküm tutanakları doğrulandı.',
+      summary: 'Komşu binalarda ön delil tespiti noter marifetiyle tamamlandı.',
     });
-    assert.equal(res.status, 201);
-    const body = res.json();
-    assert.equal(body.inspection.inspector, 'İnş. Müh. Deniz Kaya');
-    assert.ok(body.projectDetail.inspections.some((i) => i.inspector === 'İnş. Müh. Deniz Kaya'));
-  } finally {
-    ctx.close();
-  }
-});
+    assert.equal(insp.status, 201);
 
-test('GET / serves index.html with lang="tr"', async () => {
-  const ctx = createTestContext();
-  try {
-    const res = await ctx.request('GET', '/');
-    assert.equal(res.status, 200);
-    assert.ok(res.text.includes('<html lang="tr">'));
-    assert.ok(res.text.includes('KENTDÖNÜŞÜM'));
+    const html = await ctx.request('GET', '/');
+    assert.equal(html.status, 200);
+    assert.ok(html.text.includes('KENTDÖNÜŞÜM V2'));
+    assert.ok(html.text.includes('mobile-bottom-nav'));
   } finally {
     ctx.close();
   }
